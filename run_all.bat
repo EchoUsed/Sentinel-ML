@@ -37,8 +37,8 @@ echo [6/8] Evaluating modified dataset
 "%PYTHON%" eval_modified_v1.py
 if errorlevel 1 goto error
 
-echo [7/8] Training and evaluating V2
-"%PYTHON%" train_v2.py
+echo [7/8] Training and evaluating temporal V2
+"%PYTHON%" train_v2_temporelle.py
 if errorlevel 1 goto error
 
 echo [8/8] Generating dashboard and figures

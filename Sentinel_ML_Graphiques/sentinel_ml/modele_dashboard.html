@@ -23,28 +23,28 @@ table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}th,t
 <header><div><div class="eyebrow">Projet Red vs Blue ML</div><h1>Sentinel ML</h1><p>Évaluation du détecteur comportemental sur les CSV du laboratoire.</p></div><span class="pill">Résultats hors ligne</span></header>
 <section class="panel" aria-label="Contrôles de l’analyse">
 <div class="filters">
-<div class="field"><span>Modèle affiché</span><div class="switch" role="group" aria-label="Version du modèle"><button id="v1" type="button" aria-pressed="true">V1</button><button id="v2" type="button" aria-pressed="false">V2</button></div></div>
-<label class="field"><span>Jeu de données</span><select id="dataset"><option value="test">Test initial (90)</option><option value="modified_test">Scénario modifié (30)</option><option value="demo">Démonstration (9)</option></select></label>
+<div class="field"><span>Modèle affiché</span><div class="switch" role="group" aria-label="Version du modèle"><button id="v1" type="button" aria-pressed="true">V1</button><button id="v2" type="button" aria-pressed="false">V2 temporelle</button></div></div>
+<label class="field"><span>Jeu de données</span><select id="dataset"><option value="test">Test initial (90)</option><option value="modified_test">Scénario modifié (30)</option><option value="demo">Démonstration (9)</option><option value="validation_normal">Validation normale (100)</option></select></label>
 </div>
 <p id="context" class="hint"></p>
 </section>
 <section class="kpis" id="metrics" aria-label="Indicateurs" aria-live="polite"></section>
 <div class="columns">
 <section class="panel"><h2>Matrice de confusion</h2><table class="matrix" aria-label="Matrice de confusion"><thead><tr><th scope="col">Réel / Prédit</th><th scope="col">Normal</th><th scope="col">Anomalie</th></tr></thead><tbody id="matrix"></tbody></table></section>
-<section class="panel"><h2>Comparaison des modèles</h2><table aria-label="Indicateurs de V1 et V2"><thead><tr><th scope="col">Indicateur</th><th scope="col">V1</th><th scope="col">V2</th></tr></thead><tbody id="compare"></tbody></table><p class="summary" id="finding"></p></section>
+<section class="panel"><h2>Comparaison des modèles</h2><table aria-label="Indicateurs de V1 et V2"><thead><tr><th scope="col">Indicateur</th><th scope="col">V1</th><th scope="col">V2 temporelle</th></tr></thead><tbody id="compare"></tbody></table><p class="summary" id="finding"></p></section>
 </div>
 <section class="panel observations">
 <div class="tablehead"><h2>Observations</h2><label><input id="errors" type="checkbox"> Afficher uniquement les erreurs</label></div>
 <p id="row-count" class="hint" aria-live="polite"></p><div class="tablewrap"><table aria-label="Prédictions par observation"><thead><tr><th scope="col">N°</th><th scope="col">Scénario</th><th scope="col">Réel</th><th scope="col">Prédit</th><th scope="col">Résultat</th></tr></thead><tbody id="observations"></tbody></table></div>
 </section>
 <section class="panel gallery" aria-label="Galerie des graphiques"><h2>Graphiques du rapport</h2><div id="gallery-buttons" class="switch"></div><img id="figure" alt=""><a id="download">Télécharger le PNG</a></section>
-<p class="source">Sources expérimentales : train.csv, test.csv, modified.csv, modified_test.csv et demo.csv. V2 a été calibrée sans utiliser les deux jeux de test. Les scénarios tracés sont des simulations de laboratoire.</p>
+<p class="source">Sources expérimentales : train.csv, test.csv, modified.csv, modified_test.csv, demo.csv et validation_normal.csv. V2 a été calibrée sans utiliser les deux jeux de test. Les scénarios tracés sont des simulations de laboratoire.</p>
 </main>
 <script>
 "use strict";
 const data = /*__PAYLOAD__*/;
 const get = (id) => document.getElementById(id);
-let version = "V1";
+let version = "V2";
 const percent = new Intl.NumberFormat("fr-FR", {style:"percent", maximumFractionDigits:2});
 const fmt = (n) => n === null ? "—" : percent.format(n);
 const label = (n) => n === 1 ? "Anomalie" : "Normal";
@@ -56,11 +56,13 @@ function render() {
   const r = group[version];
   get("v1").setAttribute("aria-pressed", String(version === "V1"));
   get("v2").setAttribute("aria-pressed", String(version === "V2"));
-  get("context").textContent = key === "modified_test"
+  const normal = key === "validation_normal";
+  get("context").textContent = normal ? "Activité normale uniquement. Une fausse alerte suffit pour compter une session avec alerte." : key === "modified_test"
     ? "Ce fichier contient uniquement des anomalies. Le rappel et les faux négatifs décrivent la détection sur ce jeu."
     : key === "demo" ? "Échantillon de neuf observations pour illustrer les prédictions."
     : "Les deux modèles sont évalués sur les mêmes 90 observations du test initial.";
-  const kpis = [["Observations", r.rows.length], ["Alertes", r.tp + r.fp], ["Précision", key === "modified_test" ? "—" : fmt(r.precision)],
+  if(version === "V2") get("context").textContent += " Seuil V2 temporelle " + data.threshold.toFixed(6).replace(".",",") + " · moyenne mobile sur 3 observations par session.";
+  const kpis = normal ? [["Observations",r.rows.length],["Fausses alertes",r.fp],["Taux de faux positifs",fmt(r.fp/r.rows.length)],["Sessions avec alerte",r.sessions+"/"+r.runs],["Sessions sans alerte",r.runs-r.sessions]] : [["Observations", r.rows.length], ["Alertes", r.tp + r.fp], ["Précision", key === "modified_test" ? "—" : fmt(r.precision)],
                 ["Rappel", fmt(r.recall)], ["F1-score", key === "modified_test" ? "—" : fmt(r.f1)]];
   get("metrics").replaceChildren(...kpis.map(([name, value]) => {
     const item = document.createElement("div"); item.className = "panel metric";
@@ -73,7 +75,7 @@ function render() {
     h.scope="row"; h.textContent=name; row.append(h, cell(a, anomaly ? "wrong" : "correct"),
       cell(b, anomaly ? "correct" : "wrong")); return row;
   }));
-  const measures = [["Anomalies détectées", "tp"], ["Fausses alertes", "fp"], ["Anomalies manquées", "fn"], ["Rappel", "recall"]];
+  const measures = normal ? [["Fausses alertes","fp"],["Observations normales reconnues","tn"],["Sessions avec alerte","sessions"]] : [["Anomalies détectées", "tp"], ["Fausses alertes", "fp"], ["Anomalies manquées", "fn"], ["Rappel", "recall"]];
   setRows("compare", measures.map(([name, metric]) => {
     const row = document.createElement("tr");
     const values = ["V1", "V2"].map((v) => {
@@ -83,7 +85,7 @@ function render() {
     });
     row.append(cell(name), ...values.map((value) => cell(value))); return row;
   }));
-  get("finding").textContent = key === "modified_test"
+  get("finding").textContent = normal ? "Sur "+r.runs+" sessions normales, V1 en signale "+group.V1.sessions+" et V2 temporelle en signale "+group.V2.sessions+"." : key === "modified_test"
     ? "V1 détecte " + group.V1.tp + " anomalies et V2 en détecte " + group.V2.tp + " sur " + r.rows.length + "."
     : key === "test" ? "Les fausses alertes passent de " + group.V1.fp + " à " + group.V2.fp +
       ", et les anomalies détectées de " + group.V1.tp + " à " + group.V2.tp + "."

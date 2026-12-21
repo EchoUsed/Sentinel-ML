@@ -9,8 +9,12 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 from sklearn.decomposition import PCA
-from sklearn.ensemble import IsolationForest
-from sklearn.metrics import balanced_accuracy_score, confusion_matrix
+import joblib
+import sys
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
+from train_v2_temporelle import predict
+from sklearn.metrics import confusion_matrix
 from sklearn.preprocessing import StandardScaler
 
 FEATURES = ["cpu_percent", "read_bytes_s", "write_bytes_s", "created_files_s", "connections_s"]
@@ -21,7 +25,7 @@ BLUE, ORANGE, TEAL, INK = "#315E90", "#AD5628", "#207A73", "#182944"
 
 
 def load_data(folder):
-    files = ["train", "test", "modified", "modified_test", "demo"]
+    files = ["train", "test", "modified", "modified_test", "demo", "validation_normal"]
     sets = {name: pd.read_csv(folder / f"{name}.csv") for name in files}
     for name, df in sets.items():
         cols = FEATURES + ["label", "scenario", "run_id"]
@@ -37,29 +41,14 @@ def load_data(folder):
     return sets
 
 
-def fit_models(sets):
-    normal = sets["train"].loc[sets["train"]["label"].eq(0)]
-    held_out = normal["run_id"].eq("train_normal_4")
-    if held_out.sum() != 10 or (~held_out).sum() != 40:
-        raise ValueError("La partition des sessions ne correspond pas au protocole V2")
-    v1 = IsolationForest(n_estimators=200, random_state=42).fit(normal[FEATURES])
-    v2 = IsolationForest(n_estimators=200, random_state=42).fit(normal.loc[~held_out, FEATURES])
-    calibration = pd.concat([normal.loc[held_out], sets["modified"]])
-    scores = -v2.score_samples(calibration[FEATURES])
-    threshold = float(max(np.unique(scores), key=lambda t: (
-        balanced_accuracy_score(calibration["label"], scores >= t), t
-    )))
-    return v1, v2, threshold
-
-
-def collect_results(sets, v1, v2, threshold):
+def collect_results(sets, v1, v2):
     result = {}
-    for name in ("test", "modified_test", "demo"):
+    for name in ("test", "modified_test", "demo", "validation_normal"):
         df = sets[name]
         actual = df["label"].to_numpy()
         predictions = {
             "V1": (v1.predict(df[FEATURES]) == -1).astype(int),
-            "V2": (-v2.score_samples(df[FEATURES]) >= threshold).astype(int),
+            "V2": predict(v2, df),
         }
         result[name] = {}
         for version, prediction in predictions.items():
@@ -67,6 +56,8 @@ def collect_results(sets, v1, v2, threshold):
             def ratio(a, b):
                 return a / b if b else None
             result[name][version] = {
+                "sessions": int(df.assign(alert=prediction).groupby("run_id").alert.max().sum()),
+                "runs": int(df.run_id.nunique()),
                 "tn": tn, "fp": fp, "fn": fn, "tp": tp,
                 "accuracy": ratio(tn + tp, len(df)), "precision": ratio(tp, tp + fp),
                 "recall": ratio(tp, tp + fn), "f1": ratio(2 * tp, 2 * tp + fp + fn),
@@ -197,46 +188,49 @@ def metrics(results, output):
            ylim=(0, 113), ylabel="Pourcentage")
     ax.legend(loc="lower right", frameon=False)
     grid(ax)
-    save(fig, output, "06_metriques_v1_v2.png", "Métriques avant et après calibration",
+    save(fig, output, "06_metriques_v1_v2.png", "V1 et V2 temporelle sur le test initial",
          "Comparaison sur test.csv · l’exactitude seule ne résume pas les erreurs")
 
 
 def tradeoff(results, output):
-    fig, ax = plt.subplots(figsize=(11, 5.4))
+    fig, ax = plt.subplots(figsize=(11, 6.5))
     fig.subplots_adjust(left=.31, right=.90, bottom=.16, top=.79)
     specs = [
         ("Anomalies détectées\nTest initial", "test", "tp", "fn"),
         ("Fausses alertes\nTest initial", "test", "fp", "tn"),
         ("Anomalies détectées\nScénario modifié", "modified_test", "tp", "fn"),
+        ("Fausses alertes\nValidation normale", "validation_normal", "fp", "tn"),
     ]
     for offset, (version, color) in zip([.17, -.17], [("V1", BLUE), ("V2", ORANGE)]):
         for i, (_, dataset, key, other_key) in enumerate(specs):
             record = results[dataset][version]
             count, total = record[key], record[key] + record[other_key]
             value = 100 * count / total
-            ax.barh(2-i+offset, value, .29, color=color, label=version if i == 0 else None)
-            ax.text(value+1.8, 2-i+offset, f"{count}/{total}", va="center", fontsize=11)
-    ax.set(yticks=[2, 1, 0], yticklabels=[x[0] for x in specs], xlim=(0, 113), xlabel="Pourcentage")
+            ax.barh(3-i+offset, value, .29, color=color, label=version if i == 0 else None)
+            ax.text(value+1.8, 3-i+offset, f"{count}/{total}", va="center", fontsize=11)
+    ax.set(yticks=[3, 2, 1, 0], yticklabels=[x[0] for x in specs], xlim=(0, 113), xlabel="Pourcentage")
     ax.set_xticks([0, 25, 50, 75, 100], ["0 %", "25 %", "50 %", "75 %", "100 %"])
     ax.grid(axis="x", alpha=.20)
     ax.set_axisbelow(True)
     ax.spines[["top", "right"]].set_visible(False)
     ax.legend(frameon=False, loc="lower right", bbox_to_anchor=(1.0, -.25), ncols=2)
     save(fig, output, "07_compromis_detection.png", "Détection et fausses alertes",
-         "V2 génère moins de fausses alertes et détecte moins d’anomalies sur la variante")
+         "V1 et V2 temporelle · chaque barre indique le nombre d’observations signalées")
 
 
 def main():
     parser = ArgumentParser(description="Générer les figures et le dashboard Sentinel ML.")
     here = Path(__file__).resolve().parent
-    parser.add_argument("--data", type=Path, default=here.parent / "data")
+    parser.add_argument("--data", type=Path, default=ROOT / "data")
     parser.add_argument("--output", type=Path, default=here)
     args = parser.parse_args()
     figures = args.output / "figures"
     figures.mkdir(parents=True, exist_ok=True)
     sets = load_data(args.data)
-    v1, v2, threshold = fit_models(sets)
-    results = collect_results(sets, v1, v2, threshold)
+    v1 = joblib.load(ROOT / "models" / "isolation_forest_v1.joblib")
+    v2 = joblib.load(ROOT / "models" / "isolation_forest_v2_temporelle.joblib")
+    threshold = v2["threshold"]
+    results = collect_results(sets, v1, v2)
     for chart in (grouped_counts, correlation, boxplots, projection):
         chart(sets, figures)
     for chart in (matrices, metrics, tradeoff):
@@ -251,7 +245,7 @@ def main():
     template = (here / "modele_dashboard.html").read_text(encoding="utf-8")
     (args.output / "Sentinel_ML.html").write_text(template.replace("/*__PAYLOAD__*/", payload),
                                                 encoding="utf-8")
-    for key in ("test", "modified_test"):
+    for key in ("test", "modified_test", "validation_normal"):
         for version, r in results[key].items():
             print(key, version, "TN/FP/FN/TP :", r["tn"], r["fp"], r["fn"], r["tp"])
     print(f"Dashboard et {len(gallery)} figures : {args.output.resolve()}")

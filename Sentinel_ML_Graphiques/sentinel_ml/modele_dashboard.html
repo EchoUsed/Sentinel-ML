@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sentinel ML · Red vs Blue ML</title>
+<style>
+:root{color-scheme:dark;--bg:#0c1523;--panel:#132033;--lift:#1b2b40;--line:#2a3c54;--text:#f2f6fc;--muted:#aebed3;--cyan:#8bd7f7;--amber:#ffc490;--green:#9de5c2}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:16px/1.55 system-ui,sans-serif}main{max-width:1200px;margin:auto;padding:40px 28px 55px}
+header{display:flex;justify-content:space-between;gap:16px;align-items:flex-start;margin-bottom:24px}
+.eyebrow{font-size:.73rem;letter-spacing:.13em;text-transform:uppercase;font-weight:750;color:var(--cyan)}h1{font-size:clamp(2.2rem,5vw,4.1rem);margin:.08em 0;line-height:1.03;letter-spacing:-.05em}h2{font-size:1.17rem;margin:0}p{margin:.35rem 0 0;color:var(--muted)}.pill{border:1px solid var(--line);padding:.35rem .65rem;border-radius:99px;white-space:nowrap;color:var(--green);font-size:.79rem}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:15px;padding:19px;min-width:0}.filters{display:flex;flex-wrap:wrap;gap:17px;align-items:end;margin-bottom:14px}.field{display:grid;gap:6px}.field>span{color:var(--muted);font-size:.85rem}
+button,select{font:inherit;color:var(--text);background:var(--lift);border:1px solid var(--line);border-radius:8px;padding:.4rem .65rem;cursor:pointer}button:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid var(--cyan);outline-offset:3px}
+button[aria-pressed=true]{background:var(--cyan);color:#092237;border-color:var(--cyan);font-weight:700}.switch{display:flex;gap:7px}.hint{font-size:.85rem}.kpis{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin:14px 0}.metric{padding:13px 15px}.metric span{display:block;color:var(--muted);font-size:.82rem}.metric strong{display:block;font-size:clamp(1.28rem,3vw,2rem);font-variant-numeric:tabular-nums}
+.columns{display:grid;grid-template-columns:1fr 1fr;gap:14px}.summary{border-left:3px solid var(--amber);padding:.55rem .8rem;background:#203046;border-radius:5px;color:var(--text);margin:.8rem 0 0}.matrix{margin-top:8px;text-align:center}.matrix td{font-size:1.3rem;font-weight:750;background:var(--lift);padding:8px}.matrix th{font-size:.77rem;text-align:center}.matrix .wrong{color:var(--amber)}.matrix .correct{color:var(--green)}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line)}th{color:var(--muted);font-size:.83rem}td{font-size:.91rem}.observations,.gallery{margin-top:14px}.tablehead{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px}.tablehead label{font-size:.85rem;color:var(--muted)}.tablewrap{max-height:390px;overflow:auto}.tablewrap thead{position:sticky;top:0;background:var(--panel)}.error{color:var(--amber)}.empty{color:var(--muted)}
+.gallery .switch{flex-wrap:wrap;margin:12px 0}.gallery img{width:100%;height:auto;max-height:650px;object-fit:contain;background:#fff;border-radius:8px;display:block}.gallery a{display:inline-block;color:var(--cyan);margin-top:8px}.source{font-size:.82rem;margin-top:14px}summary{cursor:pointer}
+@media(max-width:730px){main{padding:25px 13px}.columns{grid-template-columns:1fr}.kpis{grid-template-columns:repeat(3,minmax(0,1fr))}.panel{padding:13px}.pill{white-space:normal}}@media(max-width:380px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}th,td{padding:6px 4px;font-size:.73rem}.pill{font-size:.7rem}}
+</style>
+</head>
+<body>
+<main>
+<header><div><div class="eyebrow">Projet Red vs Blue ML</div><h1>Sentinel ML</h1><p>Évaluation du détecteur comportemental sur les CSV du laboratoire.</p></div><span class="pill">Résultats hors ligne</span></header>
+<section class="panel" aria-label="Contrôles de l’analyse">
+<div class="filters">
+<div class="field"><span>Modèle affiché</span><div class="switch" role="group" aria-label="Version du modèle"><button id="v1" type="button" aria-pressed="true">V1</button><button id="v2" type="button" aria-pressed="false">V2</button></div></div>
+<label class="field"><span>Jeu de données</span><select id="dataset"><option value="test">Test initial (90)</option><option value="modified_test">Scénario modifié (30)</option><option value="demo">Démonstration (9)</option></select></label>
+</div>
+<p id="context" class="hint"></p>
+</section>
+<section class="kpis" id="metrics" aria-label="Indicateurs" aria-live="polite"></section>
+<div class="columns">
+<section class="panel"><h2>Matrice de confusion</h2><table class="matrix" aria-label="Matrice de confusion"><thead><tr><th scope="col">Réel / Prédit</th><th scope="col">Normal</th><th scope="col">Anomalie</th></tr></thead><tbody id="matrix"></tbody></table></section>
+<section class="panel"><h2>Comparaison des modèles</h2><table aria-label="Indicateurs de V1 et V2"><thead><tr><th scope="col">Indicateur</th><th scope="col">V1</th><th scope="col">V2</th></tr></thead><tbody id="compare"></tbody></table><p class="summary" id="finding"></p></section>
+</div>
+<section class="panel observations">
+<div class="tablehead"><h2>Observations</h2><label><input id="errors" type="checkbox"> Afficher uniquement les erreurs</label></div>
+<p id="row-count" class="hint" aria-live="polite"></p><div class="tablewrap"><table aria-label="Prédictions par observation"><thead><tr><th scope="col">N°</th><th scope="col">Scénario</th><th scope="col">Réel</th><th scope="col">Prédit</th><th scope="col">Résultat</th></tr></thead><tbody id="observations"></tbody></table></div>
+</section>
+<section class="panel gallery" aria-label="Galerie des graphiques"><h2>Graphiques du rapport</h2><div id="gallery-buttons" class="switch"></div><img id="figure" alt=""><a id="download">Télécharger le PNG</a></section>
+<p class="source">Sources expérimentales : train.csv, test.csv, modified.csv, modified_test.csv et demo.csv. V2 a été calibrée sans utiliser les deux jeux de test. Les scénarios tracés sont des simulations de laboratoire.</p>
+</main>
+<script>
+"use strict";
+const data = /*__PAYLOAD__*/;
+const get = (id) => document.getElementById(id);
+let version = "V1";
+const percent = new Intl.NumberFormat("fr-FR", {style:"percent", maximumFractionDigits:2});
+const fmt = (n) => n === null ? "—" : percent.format(n);
+const label = (n) => n === 1 ? "Anomalie" : "Normal";
+const cell = (value, cls = "") => { const td = document.createElement("td"); td.textContent = value; td.className = cls; return td; };
+function setRows(target, rows) { get(target).replaceChildren(...rows); }
+function render() {
+  const key = get("dataset").value;
+  const group = data.results[key];
+  const r = group[version];
+  get("v1").setAttribute("aria-pressed", String(version === "V1"));
+  get("v2").setAttribute("aria-pressed", String(version === "V2"));
+  get("context").textContent = key === "modified_test"
+    ? "Ce fichier contient uniquement des anomalies. Le rappel et les faux négatifs décrivent la détection sur ce jeu."
+    : key === "demo" ? "Échantillon de neuf observations pour illustrer les prédictions."
+    : "Les deux modèles sont évalués sur les mêmes 90 observations du test initial.";
+  const kpis = [["Observations", r.rows.length], ["Alertes", r.tp + r.fp], ["Précision", key === "modified_test" ? "—" : fmt(r.precision)],
+                ["Rappel", fmt(r.recall)], ["F1-score", key === "modified_test" ? "—" : fmt(r.f1)]];
+  get("metrics").replaceChildren(...kpis.map(([name, value]) => {
+    const item = document.createElement("div"); item.className = "panel metric";
+    const span = document.createElement("span"); span.textContent = name;
+    const strong = document.createElement("strong"); strong.textContent = value;
+    item.append(span, strong); return item;
+  }));
+  setRows("matrix", [["Normal", r.tn, r.fp, false], ["Anomalie", r.fn, r.tp, true]].map(([name,a,b,anomaly]) => {
+    const row = document.createElement("tr"); const h = document.createElement("th");
+    h.scope="row"; h.textContent=name; row.append(h, cell(a, anomaly ? "wrong" : "correct"),
+      cell(b, anomaly ? "correct" : "wrong")); return row;
+  }));
+  const measures = [["Anomalies détectées", "tp"], ["Fausses alertes", "fp"], ["Anomalies manquées", "fn"], ["Rappel", "recall"]];
+  setRows("compare", measures.map(([name, metric]) => {
+    const row = document.createElement("tr");
+    const values = ["V1", "V2"].map((v) => {
+      const record = group[v];
+      if (metric === "fp" && record.tn + record.fp === 0) return "—";
+      return metric === "recall" ? fmt(record[metric]) : record[metric];
+    });
+    row.append(cell(name), ...values.map((value) => cell(value))); return row;
+  }));
+  get("finding").textContent = key === "modified_test"
+    ? "V1 détecte " + group.V1.tp + " anomalies et V2 en détecte " + group.V2.tp + " sur " + r.rows.length + "."
+    : key === "test" ? "Les fausses alertes passent de " + group.V1.fp + " à " + group.V2.fp +
+      ", et les anomalies détectées de " + group.V1.tp + " à " + group.V2.tp + "."
+    : "Les lignes du tableau permettent d’expliquer les fausses alertes et les anomalies manquées.";
+  const rows = r.rows.filter(([, , y, pred]) => !get("errors").checked || y !== pred);
+  get("row-count").textContent = rows.length + " observation(s) affichée(s) sur " + r.rows.length;
+  setRows("observations", rows.map(([index, scenario, y, pred]) => {
+    const row = document.createElement("tr");
+    const status = y === pred ? "Correct" : pred === 1 ? "Fausse alerte" : "Anomalie manquée";
+    row.append(cell(index), cell(scenario), cell(label(y)), cell(label(pred)), cell(status, y === pred ? "" : "error"));
+    return row;
+  }));
+}
+function showFigure(index) {
+  const f = data.gallery[index];
+  get("figure").src = f.src; get("figure").alt = f.label;
+  get("download").href = f.src; get("download").download = f.file;
+  Array.from(get("gallery-buttons").children).forEach((b, i) => b.setAttribute("aria-pressed", String(index === i)));
+}
+get("v1").addEventListener("click", () => {version = "V1"; render();});
+get("v2").addEventListener("click", () => {version = "V2"; render();});
+get("dataset").addEventListener("change", render);
+get("errors").addEventListener("change", render);
+data.gallery.forEach((figure, index) => {
+  const button = document.createElement("button"); button.type = "button"; button.textContent = figure.label;
+  button.addEventListener("click", () => showFigure(index)); get("gallery-buttons").append(button);
+});
+render();
+if (data.gallery.length) showFigure(0);
+</script>
+</body>
+</html>

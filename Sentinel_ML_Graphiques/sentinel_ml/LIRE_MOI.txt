@@ -1,0 +1,23 @@
+SENTINEL ML — Red vs Blue ML
+
+OUVRIR LE DASHBOARD
+Extraire le dossier sentinel_ml, puis ouvrir Sentinel_ML.html avec Edge ou Chrome.
+Le dashboard contient les résultats des CSV remis et fonctionne hors ligne.
+
+DÉMONSTRATION
+1. Sous Test initial, comparer V1 et V2. Les fausses alertes passent de 23 à 1.
+2. Sous Scénario modifié, comparer V1 et V2. Le rappel passe de 96,67 % à 36,67 %.
+3. Sous Démonstration, choisir V1 et cocher Afficher uniquement les erreurs.
+   Le tableau montre les observations 2 et 3, qui sont des fausses alertes.
+4. Les sept PNG du dossier figures peuvent être insérés directement dans le rapport.
+
+RECRÉER LES FIGURES DANS VS CODE
+Placer le dossier sentinel_ml dans RedBlueML, à côté du dossier data.
+Ouvrir RedBlueML dans VS Code et lancer dans le terminal PowerShell :
+
+.\.venv\Scripts\python.exe -m pip install pandas scikit-learn matplotlib
+.\.venv\Scripts\python.exe .\sentinel_ml\generer_visuels.py --data .\data
+
+Le générateur recrée le dashboard et les PNG à partir des CSV et applique les
+réglages expérimentaux documentés pour V1 et V2. Il n’écrit rien dans data.
+Le fichier modele_dashboard.html est le modèle utilisé par le générateur.

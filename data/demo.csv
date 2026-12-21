@@ -1,0 +1,10 @@
+timestamp,cpu_percent,read_bytes_s,write_bytes_s,created_files_s,connections_s,scenario,label,run_id,split
+2026-12-10T20:57:37.546851+00:00,0.0,0.0,0.0,0.0,0.0,normal,0,demo_normal_0,demo
+2026-12-10T20:57:38.547553+00:00,0.0,69526.8999,1023.7924,0.9998,0.9998,normal,0,demo_normal_0,demo
+2026-12-10T20:57:39.548412+00:00,0.0,2047.5628,3071.3443,2.9994,0.9998,normal,0,demo_normal_0,demo
+2026-12-10T20:57:40.554150+00:00,0.0,0.0,0.0,0.0,29.9863,network_scan,1,demo_network_scan_0,demo
+2026-12-10T20:57:41.555839+00:00,1.5619,0.0,0.0,0.0,27.9884,network_scan,1,demo_network_scan_0,demo
+2026-12-10T20:57:42.557806+00:00,0.0,0.0,0.0,0.0,23.9939,network_scan,1,demo_network_scan_0,demo
+2026-12-10T20:57:43.561444+00:00,0.0,10233.6183,41957.8351,40.9744,0.0,file_burst,1,demo_file_burst_0,demo
+2026-12-10T20:57:44.565011+00:00,1.5619,13307.0192,55275.3105,53.9798,0.0,file_burst,1,demo_file_burst_0,demo
+2026-12-10T20:57:45.567823+00:00,3.1224,18416.8282,59343.1131,57.9523,0.0,file_burst,1,demo_file_burst_0,demo

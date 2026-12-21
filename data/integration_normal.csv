@@ -1,0 +1,4 @@
+timestamp,cpu_percent,read_bytes_s,write_bytes_s,created_files_s,connections_s,scenario,label
+2026-12-21T15:31:56.610453+00:00,1.5615,69498.2933,0.0,0.0,0.9994,normal,0
+2026-12-21T15:31:57.611453+00:00,1.5619,1023.6131,1023.6131,0.9996,0.0,normal,0
+2026-12-21T15:31:58.613133+00:00,0.0,0.0,0.0,0.0,0.0,normal,0

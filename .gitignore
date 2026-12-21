@@ -1,0 +1,38 @@
+# Environnement virtuel
+.venv/
+venv/
+
+# Cache Python
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+
+# Configuration des IDE
+.vscode/
+.idea/
+
+# Fichiers temporaires
+sandbox/
+*.tmp
+*.log
+
+# Fichiers système
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Données confidentielles
+.env
+
+# Captures et vidéos
+screenshots/
+*.mp4
+*.mkv
+*.avi
+
+# Modèles générés par les scripts
+models/*.joblib
+
+# Anciennes versions
+*_old.py

@@ -1,59 +1,54 @@
-# Red vs Blue ML — Partie Blue Team
+# Sentinel ML — Guide Blue Team
 
-Ce guide permet de relancer la détection, la comparaison V1/V2 et le test d’intégration sous Windows, depuis le dossier `RedBlueML` dans VS Code.
+## Reproduire la détection
 
-## 1. Vérifier l’environnement
-
-Ouvrir **Terminal → New Terminal** dans VS Code. L’invite PowerShell doit se trouver dans le dossier `RedBlueML`. Si le dossier `.venv` existe déjà, passer la commande de création.
+Depuis PowerShell à la racine du dépôt, lancer `.\run_all.bat` pour l’exécution complète. Pour reprendre uniquement la partie détection dans l’environnement déjà installé, exécuter les commandes suivantes.
 
 ```powershell
-py -m venv .venv
-.\.venv\Scripts\python.exe -m pip install pandas scikit-learn joblib matplotlib psutil
+.\.venv\Scripts\python.exe -m pip check
+.\.venv\Scripts\python.exe train_v1.py
+.\.venv\Scripts\python.exe demo_v1.py
+.\.venv\Scripts\python.exe eval_modified_v1.py
+.\.venv\Scripts\python.exe train_v2_temporelle.py
+.\.venv\Scripts\python.exe .\Sentinel_ML_Graphiques\sentinel_ml\generer_visuels.py --data .\data
+Start-Process ".\Sentinel_ML_Graphiques\sentinel_ml\Sentinel_ML.html"
 ```
 
-Réentraîner V1 avec ce même environnement avant de recharger le modèle sauvegardé.
+Le générateur charge les modèles locaux `models/isolation_forest_v1.joblib` et `models/isolation_forest_v2_temporelle.joblib`. Après un changement de données, relancer les entraînements avant de générer les visuels. Charger uniquement des fichiers Joblib de confiance.
 
-## 2. Vérifier les fichiers
+## Vérifier les prédictions
 
-| Fichier | Rôle |
-|---|---|
-| `data/train.csv` | 150 observations, dont les 50 normales utilisées pour entraîner V1 |
-| `data/test.csv` | 90 observations pour le test initial, dont 60 anomalies et 30 normales |
-| `data/modified.csv` | 50 observations suspectes utilisées pour calibrer V2 |
-| `data/modified_test.csv` | 30 observations suspectes réservées au test de la variante |
-| `data/demo.csv` | 9 observations pour la démonstration |
-| `behavior_collector.py`, `scenarios.py` | Collecteur et scénarios fournis par Mhammed |
+Le rechargement conserve les 90 prédictions de V1 et les 220 prédictions de V2 temporelle. Cette vérification porte sur la sauvegarde. La qualité des classifications se lit dans les matrices suivantes.
 
-## 3. Relancer les scripts
+| Jeu | Modèle | Vrais négatifs | Faux positifs | Faux négatifs | Vrais positifs |
+|---|---|---:|---:|---:|---:|
+| Test initial | V1 | 7 | 23 | 0 | 60 |
+| Test initial | V2 temporelle | 27 | 3 | 1 | 59 |
+| Variante | V1 | 0 | 0 | 1 | 29 |
+| Variante | V2 temporelle | 0 | 0 | 9 | 21 |
+| Validation normale | V1 | 25 | 75 | 0 | 0 |
+| Validation normale | V2 temporelle | 89 | 11 | 0 | 0 |
 
-Dans le terminal, exécuter les commandes une par une.
+Sur le test initial, les 62 alertes de V2 temporelle comprennent 59 anomalies confirmées et 3 fausses alertes. La précision vaut 59/62 et le rappel 59/60. Sur la validation normale, les 11 fausses alertes se répartissent sur 5 sessions. Une seule alerte suffit pour compter une session.
 
-| Commande PowerShell | Résultat attendu |
-|---|---|
-| ` .\.venv\Scripts\python.exe train_v1.py ` | Entraînement et évaluation de V1. Sauvegarde du modèle dans `models/isolation_forest_v1.joblib`. |
-| ` .\.venv\Scripts\python.exe eval_modified_v1.py ` | Évaluation de V1 sur `modified_test.csv`. |
-| ` .\.venv\Scripts\python.exe train_v2.py ` | Entraînement et calibration de V2, puis comparaison sur les mêmes jeux de test que V1. |
-| ` .\.venv\Scripts\python.exe test_integration.py ` | Trois lignes collectées en direct et trois lignes classées par V1. Le nombre d’alertes peut varier. |
-| ` .\.venv\Scripts\python.exe demo_v1.py ` | Tableau des labels réels et des prédictions sur les neuf exemples. |
-| ` .\.venv\Scripts\python.exe graphique_v1_v2.py ` | Génère `comparaison_v1_v2.png` à partir des résultats de référence consignés dans le script. |
+## Comprendre la calibration
 
-Le test d’intégration utilise `data/integration_normal.csv`. Conserver les cinq CSV expérimentaux. Éviter de relancer `generate_dataset.py` sur le dossier de rendu, car il remplace le fichier du jeu sélectionné.
+V1 apprend sur les 50 fenêtres normales de train.csv. La V2 temporelle trie les observations par session et par horodatage. Pour chaque mesure, elle calcule la moyenne de la fenêtre courante et des deux précédentes disponibles. Au début de chaque session, elle repart de zéro historique et utilise les seules observations disponibles.
 
-## 4. Résultats observés sur les CSV du projet
+Les sessions dont l’identifiant finit par `_4` dans train.csv et modified.csv sont réservées à la calibration. L’apprentissage de la forêt utilise les 40 autres fenêtres normales. Les exemples modifiés interviennent dans le choix du seuil. La forêt est ajustée uniquement sur les observations normales.
 
-| Mesure | V1 | V2 |
-|---|---:|---:|
-| Anomalies détectées sur le test initial | 60/60 | 48/60 |
-| Fausses alertes sur le test initial | 23/30 | 1/30 |
-| Anomalies détectées sur le scénario modifié | 29/30 | 11/30 |
-| Rappel sur le scénario modifié | 96,67 % | 36,67 % |
+Le seuil maximise la moyenne du rappel des anomalies et du taux de vrais négatifs sur les 40 fenêtres de calibration. En cas d’égalité, le plus petit seuil est retenu. Une alerte est déclenchée si `-score_samples` atteint ou dépasse le seuil enregistré.
 
-Sur le test initial, la précision de V1 est de **72,29 %** et son rappel de **100 %**. Le modèle sauvegardé a reproduit **90 prédictions sur 90** après rechargement. Le premier essai d’intégration sur le PC de Hiba a donné **3 lignes classées** et **2 fausses alertes**.
+## Comparaisons complémentaires
 
-La correction V2 réduit les fausses alertes sur le test initial. Le rappel diminue sur le scénario modifié et cette correction n’améliore donc pas sa détection.
+```powershell
+.\.venv\Scripts\python.exe validation_v2.py
+.\.venv\Scripts\python.exe evaluer_v2_temporelle.py
+.\.venv\Scripts\python.exe validation_normale.py
+```
 
-## 5. Présentation et rapport
+Le premier script effectue une validation interne par session. Les deux suivants comparent les variantes sur les jeux réservés. Dans les sorties historiques, « V2 actuelle » désigne l’ancienne V2 de `train_v2.py`, au seuil proche de 0,63883.
 
-Pour la démo en direct, lancer `demo_v1.py`, puis `train_v2.py`. Montrer d’abord la différence entre label réel et prédiction aux lignes 2 et 3 de la démo. Commenter ensuite la baisse des fausses alertes et la baisse du rappel du scénario modifié.
+La V2 temporelle détecte 10 fenêtres supplémentaires sur la variante par rapport à l’ancienne V2, avec 6 fausses alertes supplémentaires sur la collecte normale. Les variables, les données de calibration et la règle de départage ont changé ensemble. Ces résultats ne permettent donc pas d’isoler l’effet de la moyenne mobile.
 
-Pour la partie Blue Team du rapport, utiliser `matrice_confusion_v1.png` et `comparaison_v1_v2.png`. La capture `14_integration_collecteur_v1.png` peut illustrer le test d’intégration.
+Par rapport à V1, la V2 temporelle réduit les fausses alertes mais manque huit fenêtres suspectes de plus sur la variante. Les [résultats complets](README.md#résultats-de-référence) documentent ce compromis.

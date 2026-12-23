@@ -52,3 +52,34 @@ Le premier script effectue une validation interne par session. Les deux suivants
 La V2 temporelle détecte 10 fenêtres supplémentaires sur la variante par rapport à l’ancienne V2, avec 6 fausses alertes supplémentaires sur la collecte normale. Les variables, les données de calibration et la règle de départage ont changé ensemble. Ces résultats ne permettent donc pas d’isoler l’effet de la moyenne mobile.
 
 Par rapport à V1, la V2 temporelle réduit les fausses alertes mais manque huit fenêtres suspectes de plus sur la variante. Les [résultats complets](README.md#résultats-de-référence) documentent ce compromis.
+
+## Comparaison avec une méthode de référence
+
+Une règle simple a été ajoutée afin d’évaluer la valeur
+ajoutée du modèle Isolation Forest sur les données du laboratoire.
+
+Le script comparer_regle.py utilise les valeurs maximales
+observées sur les 50 fenêtres normales d’entraînement :
+
+- Fichiers créés par seconde : 2,9994
+- Connexions par seconde : 0,9999
+
+Une observation est signalée lorsqu’au moins une des deux
+mesures dépasse strictement son seuil de référence.
+
+### Résultats expérimentaux
+
+| Indicateur | Règle simple |
+|---|---:|
+| Anomalies initiales détectées | 60/60 |
+| Fausses alertes initiales | 0/30 |
+| Anomalies modifiées détectées | 21/30 |
+| Fausses alertes indépendantes | 0/100 |
+
+La règle simple obtient de meilleurs résultats sur le test
+initial et le même rappel que la V2 temporelle sur le scénario
+modifié. La généralisation de ces résultats nécessite des
+données plus diversifiées et de nouvelles sessions de test.
+
+Cette évaluation est intégrée à la neuvième étape de
+run_all.bat.

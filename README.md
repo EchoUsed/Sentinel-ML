@@ -79,3 +79,23 @@ Les expériences restent limitées par la taille des jeux de données, la dépen
 
 
 Les deux jeux de test ont servi à comparer plusieurs versions pendant le développement. La nouvelle collecte indépendante évalue uniquement les faux positifs. Il faudrait de nouvelles sessions suspectes pour confirmer le rappel.
+
+## Comparaison avec une règle simple
+
+Afin d'évaluer l'intérêt de l'apprentissage automatique,
+une méthode de référence fondée sur deux seuils a été ajoutée.
+
+| Indicateur | V1 | V2 temporelle | Règle simple |
+|---|---:|---:|---:|
+| Anomalies initiales détectées | 60/60 | 59/60 | 60/60 |
+| Fausses alertes initiales | 23/30 | 3/30 | 0/30 |
+| Anomalies modifiées détectées | 29/30 | 21/30 | 21/30 |
+| Fausses alertes indépendantes | 75/100 | 11/100 | 0/100 |
+
+Sur les données du laboratoire, la règle simple obtient
+des performances compétitives. Ces résultats soulignent
+la nécessité d'une évaluation sur des activités plus
+diversifiées pour établir la valeur ajoutée du Machine Learning.
+
+Le script comparer_regle.py est intégré à la neuvième étape
+de run_all.bat.
